@@ -4,7 +4,7 @@
 <body data-page="items">
   <div class="app-shell"><aside class="sidebar" id="sidebar"></aside><div class="app-main"><header class="topbar" id="topbar"></header>
     <main class="page-content">
-      <section class="page-heading"><div><h1>Data Barang</h1><p>Inventaris alat dan bahan Laboratorium Fisika dan Pembelajaran Fisika.</p></div><div class="flex flex-wrap gap-2"><button class="btn btn-quiet hidden" id="upload-excel-button" data-admin-only type="button">Upload Excel</button><button class="btn btn-quiet hidden" id="download-excel-template" data-admin-only type="button">Unduh Excel</button><button class="btn btn-primary hidden" data-admin-only type="button" data-toggle-item-form><span aria-hidden="true">＋</span> Tambah Barang</button></div><input class="hidden" id="items-excel-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></section>
+      <section class="page-heading"><div><h1>Data Barang</h1><p>Inventaris alat dan bahan Laboratorium Fisika dan Pembelajaran Fisika.</p></div><div class="flex flex-wrap gap-2"><button class="btn btn-quiet hidden" id="upload-excel-button" data-admin-only type="button">Upload Excel</button><button class="btn btn-quiet hidden" id="download-excel-template" data-admin-only type="button">Unduh Excel</button><button class="btn btn-quiet hidden" id="show-archived-items" data-admin-only type="button">Tempat Sampah</button><button class="btn btn-primary hidden" data-admin-only type="button" data-toggle-item-form><span aria-hidden="true">＋</span> Tambah Barang</button></div><input class="hidden" id="items-excel-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></section> <!-- // RECYCLE BIN: Admin-only entry point to archived items. -->
       <section class="panel mb-5 hidden p-4" id="excel-upload-result" role="status" aria-live="polite">
         <div class="font-semibold" id="excel-upload-summary"></div>
         <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-[#728078]" id="excel-upload-errors"></ul>
@@ -50,6 +50,11 @@
       <input class="input-control" id="category-name" name="nama_kategori" type="text" required maxlength="100" placeholder="Contoh: Optik">
       <div class="mt-6 flex justify-end gap-2"><button class="btn btn-quiet" type="button" id="cancel-category">Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div>
     </form>
+  </dialog>
+  <!-- // RECYCLE BIN: Admin recycle bin dialog with restore and permanent-delete actions. -->
+  <dialog class="app-dialog" id="archived-items-modal" aria-labelledby="archived-items-title">
+    <div class="panel-heading"><div><div class="panel-title" id="archived-items-title">Tempat Sampah</div><div class="panel-note mt-1">Barang yang diarsipkan hanya dapat dikelola oleh Admin.</div></div><button class="btn btn-quiet" id="close-archived-items" type="button">Tutup</button></div>
+    <div class="table-wrap mt-4"><table><thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th>Lokasi</th><th>Stok</th><th>Kondisi</th><th>Tahun</th><th>Aksi</th></tr></thead><tbody id="archived-items-body"><tr><td colspan="8"><div class="empty-state">Belum memuat barang arsip.</div></td></tr></tbody></table></div>
   </dialog>
   <dialog class="app-dialog" id="loan-create-modal" aria-labelledby="loan-create-title">
     <form id="loan-create-form">

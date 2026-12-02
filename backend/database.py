@@ -41,6 +41,21 @@ def migrate_legacy_schema() -> None:
     inspector = inspect(engine)
     table_names = set(inspector.get_table_names())
 
+    if "barang" in table_names:
+        barang_columns = {
+            column["name"] for column in inspector.get_columns("barang")
+        }
+        if "is_active" not in barang_columns:  # SOFT DELETE: preserve existing inventory as active.
+            active_default = (
+                "BOOLEAN NOT NULL DEFAULT TRUE"
+                if engine.dialect.name == "postgresql"
+                else "BOOLEAN NOT NULL DEFAULT 1"
+            )
+            with engine.begin() as connection:
+                connection.execute(
+                    text(f"ALTER TABLE barang ADD COLUMN is_active {active_default}")
+                )
+
     if "users" in table_names:
         user_columns = {column["name"] for column in inspector.get_columns("users")}
         verified_default = (

@@ -331,22 +331,23 @@
     `).join("") : '<div class="panel-note">Belum ada kategori.</div>';
     const query = document.getElementById("item-search")?.value.trim().toLowerCase() || "";
     const categoryId = document.getElementById("category-filter")?.value || "";
-    const filtered = items.filter((item) => {
+    const activeItems = items.filter((item) => item.is_active !== false); // SOFT DELETE: guard display and borrow choices against archived data.
+    const filtered = activeItems.filter((item) => {
       const matchesText = !query || `${item.kode_barang} ${item.nama_barang}`.toLowerCase().includes(query);
       return matchesText && (!categoryId || String(item.kategori_id) === categoryId);
     });
-    const availableItemIds = new Set(items.map((item) => item.id));
+    const availableItemIds = new Set(activeItems.map((item) => item.id)); // SOFT DELETE: prevent archived items remaining selected.
     selectedItemIds.forEach((itemId) => {
       if (!availableItemIds.has(itemId)) selectedItemIds.delete(itemId);
     }); // BULK BARANG: bersihkan pilihan barang yang sudah tidak ada.
     document.getElementById("item-count").textContent = `${filtered.length} barang`;
-    itemLoanRequestForm?.setItems(items); // AUDIT FIX: dropdown modal tetap dimuat dari inventaris.
+    itemLoanRequestForm?.setItems(activeItems); // SOFT DELETE: only active inventory appears in the borrowing dropdown.
     // UPDATE BARANG: tampilkan satuan dan lokasi pada tabel admin maupun user.
     document.getElementById("items-body").innerHTML = filtered.length ? filtered.map((item) => `
       <tr>${isAdmin ? `<td><input class="item-select-control" type="checkbox" data-select-item="${item.id}" aria-label="Pilih ${escapeHTML(item.nama_barang)}" ${selectedItemIds.has(item.id) ? "checked" : ""}></td>` : ""}<td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold text-[#26372c]">${escapeHTML(item.nama_barang)}</td><td>${escapeHTML(categoryNames.get(item.kategori_id) || `Kategori #${item.kategori_id}`)}</td><td>${escapeHTML(item.laboratorium)}</td><td><span class="font-display text-sm font-extrabold">${item.stok}</span></td><td>${escapeHTML(item.satuan || "unit")}</td><td>${statusTag(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td>${isAdmin ? `
-        <div class="flex gap-1.5"><button class="btn-icon btn-icon-edit" type="button" data-edit-item="${item.id}" aria-label="Edit ${escapeHTML(item.nama_barang)}" title="Edit barang"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="btn-icon" type="button" data-delete-item="${item.id}" aria-label="Hapus ${escapeHTML(item.nama_barang)}" title="Hapus barang"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></button></div>
+        <div class="flex gap-1.5"><button class="btn-icon btn-icon-edit" type="button" data-edit-item="${item.id}" aria-label="Edit ${escapeHTML(item.nama_barang)}" title="Edit barang"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="btn-icon" type="button" data-delete-item="${item.id}" aria-label="Arsipkan ${escapeHTML(item.nama_barang)}" title="Arsipkan Barang"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></button></div>
       ` : `<button class="btn btn-primary item-borrow-button" type="button" data-borrow-item="${item.id}" ${item.stok < 1 ? 'disabled title="Stok habis"' : `aria-label="Pinjam ${escapeHTML(item.nama_barang)}"`}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>Pinjam</button>`}</td></tr>
-      `).join("") : emptyRow(isAdmin ? 10 : 9, "Belum ada barang yang sesuai dengan pencarian."); // BULK BARANG: kolom checkbox khusus Admin menambah satu kolom.
+      `).join("") : emptyRow(isAdmin ? 10 : 9, "Belum ada barang yang sesuai dengan pencarian."); // SOFT DELETE: admin item action archives rather than deletes.
     addMobileCardLabels(document.getElementById("items-body"));
     syncItemSelectionControls(); // BULK BARANG: perbarui status pilih semua setelah tabel dirender.
   }
@@ -727,7 +728,16 @@
       const form = document.getElementById("item-form");
       const excelFileInput = document.getElementById("items-excel-file");
       const uploadExcelButton = document.getElementById("upload-excel-button");
+      const archivedItemsModal = document.getElementById("archived-items-modal"); // RECYCLE BIN: modal for Admin-only archived inventory.
+      const archivedItemsBody = document.getElementById("archived-items-body"); // RECYCLE BIN: archive table body.
       itemLoanRequestForm = setupLoanRequestForm(() => loadItemsSafely());
+      const loadArchivedItems = async () => { // RECYCLE BIN: load archive rows only when the Admin opens the bin.
+        const items = await apiFetch("/barang/arsip");
+        archivedItemsBody.innerHTML = items.length ? items.map((item) => `
+          <tr><td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold">${escapeHTML(item.nama_barang)}</td><td>Kategori #${escapeHTML(item.kategori_id)}</td><td>${escapeHTML(item.laboratorium)}</td><td>${item.stok}</td><td>${escapeHTML(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td><div class="flex flex-wrap gap-1.5"><button class="btn btn-quiet" type="button" data-restore-item="${item.id}">Pulihkan</button><button class="btn btn-danger" type="button" data-permanent-delete-item="${item.id}">Hapus Permanen</button></div></td></tr>
+        `).join("") : emptyRow(8, "Tempat sampah kosong.");
+        addMobileCardLabels(archivedItemsBody);
+      };
       const resetItemForm = () => {
         editingItemId = null;
         form.reset();
@@ -735,6 +745,35 @@
         document.getElementById("item-submit").textContent = "Simpan Barang";
       };
       const categoryModal = document.getElementById("category-modal");
+      document.getElementById("show-archived-items").addEventListener("click", async () => { // RECYCLE BIN: enforce Admin access before opening the bin.
+        if (api.getUser()?.role?.toLowerCase() !== "admin") return;
+        try {
+          await loadArchivedItems();
+          archivedItemsModal.showModal();
+        } catch (error) { showFailure(error); }
+      });
+      document.getElementById("close-archived-items").addEventListener("click", () => archivedItemsModal.close()); // RECYCLE BIN: close the archive modal.
+      archivedItemsBody.addEventListener("click", async (event) => { // RECYCLE BIN: delegate restore and permanent-delete actions.
+        if (api.getUser()?.role?.toLowerCase() !== "admin") return;
+        const restoreButton = event.target.closest("[data-restore-item]");
+        if (restoreButton) {
+          try {
+            await apiFetch(`/barang/${restoreButton.dataset.restoreItem}/restore`, { method: "PUT" });
+            await Promise.all([loadArchivedItems(), loadItemsSafely()]);
+            window.showToast("Barang berhasil dipulihkan.");
+          } catch (error) { showFailure(error); }
+          return;
+        }
+        const permanentDeleteButton = event.target.closest("[data-permanent-delete-item]");
+        if (!permanentDeleteButton) return;
+        const confirmation = "Hapus barang ini secara permanen? Tindakan ini tidak dapat dibatalkan.";
+        if (!window.confirm(confirmation) || !window.confirm("Konfirmasi terakhir: barang dan seluruh akses ke datanya akan dihapus permanen.")) return; // RECYCLE BIN: require two separate confirmations.
+        try {
+          const result = await apiFetch(`/barang/${permanentDeleteButton.dataset.permanentDeleteItem}/permanent`, { method: "DELETE" });
+          await loadArchivedItems();
+          window.showToast(result.message || "Barang berhasil dihapus permanen.");
+        } catch (error) { showFailure(error); }
+      });
       document.querySelectorAll("[data-toggle-item-form]").forEach((button) => button.addEventListener("click", () => {
         if (api.getUser()?.role?.toLowerCase() !== "admin") return;
         if (!panel.classList.contains("hidden")) {
@@ -770,11 +809,11 @@
         else selectedItemIds.delete(itemId);
         syncItemSelectionControls();
       });
-      // BULK BARANG: konfirmasi sebelum Admin menghapus ID terpilih.
+      // SOFT DELETE: confirm before archiving selected items.
       document.getElementById("delete-selected-items").addEventListener("click", async (event) => {
         if (api.getUser()?.role?.toLowerCase() !== "admin" || !selectedItemIds.size) return;
         const itemIds = [...selectedItemIds];
-        if (!window.confirm(`Yakin ingin menghapus ${itemIds.length} barang terpilih? Barang dengan riwayat peminjaman tidak dapat dihapus.`)) return;
+        if (!window.confirm(`Apakah Anda yakin ingin mengarsipkan ${itemIds.length} barang terpilih? Barang tidak akan muncul di daftar pinjam, tapi riwayat transaksinya tetap aman.`)) return; // SOFT DELETE: explain that history is preserved.
         const button = event.currentTarget;
         button.disabled = true;
         try {
@@ -784,7 +823,7 @@
           });
           selectedItemIds.clear();
           await loadItemsSafely();
-          window.showToast(`${result.deleted_count} barang berhasil dihapus.`);
+          window.showToast(result.message || `${result.archived_count} barang berhasil diarsipkan.`); // SOFT DELETE: show archive result.
         } catch (error) {
           showFailure(error);
           syncItemSelectionControls();
@@ -952,10 +991,10 @@
           return;
         }
         const button = event.target.closest("[data-delete-item]");
-        if (!button || !window.confirm("Hapus barang ini? Barang dengan riwayat peminjaman tidak dapat dihapus.")) return;
+        if (!button || !window.confirm("Apakah Anda yakin ingin mengarsipkan barang ini? Barang tidak akan muncul di daftar pinjam, tapi riwayat transaksinya tetap aman.")) return; // SOFT DELETE: confirm that transaction history stays intact.
         try {
           await apiFetch(`/barang/${button.dataset.deleteItem}`, { method: "DELETE" });
-          window.showToast("Barang berhasil dihapus.");
+          window.showToast("Barang berhasil diarsipkan"); // SOFT DELETE: report archive success.
           await loadItemsSafely();
         } catch (error) { showFailure(error); }
       });

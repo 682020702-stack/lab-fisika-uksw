@@ -88,6 +88,9 @@ class Barang(Base):
     __tablename__ = "barang"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    is_active: Mapped[bool] = mapped_column(  # SOFT DELETE: archived items stay in storage and transaction history.
+        Boolean, default=True, server_default="true", nullable=False
+    )
     kode_barang: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     nama_barang: Mapped[str] = mapped_column(String(150), index=True)
     kategori_id: Mapped[int] = mapped_column(ForeignKey("kategori_barang.id"))

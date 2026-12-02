@@ -166,6 +166,7 @@ class BarangBulkDeleteRequest(BaseModel):  # BULK BARANG: validasi daftar ID uni
 
 class BarangResponse(ORMModel):
     id: int
+    is_active: bool  # SOFT DELETE: expose archive state to clients.
     kode_barang: str
     nama_barang: str
     kategori_id: int

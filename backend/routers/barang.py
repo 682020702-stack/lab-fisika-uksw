@@ -10,7 +10,6 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    Response,
     UploadFile,
     status,
 )
@@ -64,6 +63,7 @@ def _query_barang(
     search: str | None = None,
 ) -> list[Barang]:
     query = db.query(Barang).options(joinedload(Barang.kategori))
+    query = query.filter(Barang.is_active.is_(True))  # SOFT DELETE: hide archived items from lists and exports.
     if kategori_id is not None:
         query = query.filter(Barang.kategori_id == kategori_id)
     if laboratorium:
@@ -206,13 +206,108 @@ def export_barang_excel(
     )
 
 
+@router.get("/arsip", response_model=list[BarangResponse])
+def list_barang_arsip(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_admin_user),
+) -> list[Barang]:
+    # RECYCLE BIN: only Admin can list archived inventory.
+    return (
+        db.query(Barang)
+        .filter(Barang.is_active.is_(False))
+        .order_by(Barang.id)
+        .all()
+    )
+
+
+@router.put("/{barang_id}/restore", response_model=BarangResponse)
+def restore_barang(
+    barang_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+) -> Barang:
+    # RECYCLE BIN: only archived items can be restored by Admin.
+    barang = (
+        db.query(Barang)
+        .filter(Barang.id == barang_id, Barang.is_active.is_(False))
+        .first()
+    )
+    if barang is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Barang arsip tidak ditemukan",
+        )
+
+    barang.is_active = True
+    log_aktivitas(
+        db,
+        admin,
+        "Pulihkan Barang",
+        "Barang",
+        f"{barang.kode_barang} / {barang.nama_barang}",
+        "Barang dipulihkan dari arsip.",
+        request.client.host if request.client else None,
+    )
+    db.commit()
+    db.refresh(barang)
+    return barang
+
+
+@router.delete("/{barang_id}/permanent")
+def delete_barang_permanently(
+    barang_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+) -> dict[str, str]:
+    # RECYCLE BIN: hard delete is restricted to archived items and Admin.
+    barang = (
+        db.query(Barang)
+        .filter(Barang.id == barang_id, Barang.is_active.is_(False))
+        .first()
+    )
+    if barang is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Barang arsip tidak ditemukan",
+        )
+
+    log_aktivitas(
+        db,
+        admin,
+        "Hapus Permanen Barang",
+        "Barang",
+        f"{barang.kode_barang} / {barang.nama_barang}",
+        "Barang dihapus permanen dari tempat sampah.",
+        request.client.host if request.client else None,
+    )
+    db.delete(barang)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Barang tidak dapat dihapus permanen karena masih terikat "
+                "dengan riwayat transaksi. Riwayat transaksi tetap dipertahankan."
+            ),
+        ) from exc
+    return {"message": "Barang berhasil dihapus permanen"}
+
+
 @router.get("/{barang_id}", response_model=BarangResponse)
 def get_barang(
     barang_id: int,
     db: Session = Depends(get_db),
     _current_user: User = Depends(get_current_user),
 ) -> Barang:
-    barang = db.get(Barang, barang_id)
+    barang = (
+        db.query(Barang)
+        .filter(Barang.id == barang_id, Barang.is_active.is_(True))
+        .first()
+    )  # SOFT DELETE: archived items are not available through the item GET endpoint.
     if barang is None:
         raise HTTPException(status_code=404, detail="Barang tidak ditemukan")
     return barang
@@ -561,14 +656,14 @@ def update_barang(
     return barang
 
 
-# BULK BARANG: penghapusan massal Admin berjalan atomik dan mempertahankan batasan riwayat.
+# SOFT DELETE: bulk archive retains inventory rows and their transaction history.
 @router.delete("/bulk")
 def bulk_delete_barang(
     payload: BarangBulkDeleteRequest,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_admin_user),
-) -> dict[str, int]:
+) -> dict[str, int | str]:
     barang_ids = payload.barang_ids
     items = db.query(Barang).filter(Barang.id.in_(barang_ids)).all()
     found_ids = {item.id for item in items}
@@ -579,42 +674,22 @@ def bulk_delete_barang(
             detail=f"Barang tidak ditemukan: {', '.join(map(str, missing_ids))}",
         )
 
-    blocked_ids = sorted(
-        barang_id
-        for (barang_id,) in db.query(DetailPeminjaman.barang_id)
-        .filter(DetailPeminjaman.barang_id.in_(barang_ids))
-        .distinct()
-        .all()
-    )
-    if blocked_ids:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Barang dengan riwayat peminjaman tidak dapat dihapus: "
-                f"{', '.join(map(str, blocked_ids))}"
-            ),
-        )
-
     log_aktivitas(
         db,
         admin,
-        "Hapus Barang Massal",
+        "Arsipkan Barang Massal",  # SOFT DELETE: activity log describes the archive action.
         "Barang",
         f"{len(items)} barang",
         f"ID barang: {', '.join(map(str, sorted(barang_ids)))}",
         request.client.host if request.client else None,
     )
-    try:
-        for item in items:
-            db.delete(item)
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Barang terpilih memiliki data terkait dan tidak dapat dihapus",
-        ) from exc
-    return {"deleted_count": len(items)}
+    for item in items:
+        item.is_active = False  # SOFT DELETE: retain rows referenced by transaction details.
+    db.commit()
+    return {
+        "archived_count": len(items),
+        "message": "Barang berhasil diarsipkan",  # SOFT DELETE: consistent success response.
+    }
 
 
 # BERSIH DUPLIKAT: pertahankan barang dengan ID terkecil dan alihkan riwayatnya sebelum menghapus sisanya.
@@ -665,35 +740,26 @@ def clean_duplicate_barang(
     return {"deleted_count": deleted_count}
 
 
-@router.delete("/{barang_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{barang_id}")
 def delete_barang(
     barang_id: int,
     request: Request,
     db: Session = Depends(get_db),
     admin: User = Depends(get_admin_user),
-) -> Response:
-    barang = db.get(Barang, barang_id)
+) -> dict[str, str]:
+    barang = db.query(Barang).filter(Barang.id == barang_id).first()
     if barang is None:
         raise HTTPException(status_code=404, detail="Barang tidak ditemukan")
-    if (
-        db.query(DetailPeminjaman.id)
-        .filter(DetailPeminjaman.barang_id == barang_id)
-        .first()
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Barang memiliki riwayat peminjaman dan tidak dapat dihapus",
-        )
 
     log_aktivitas(
         db,
         admin,
-        "Hapus Barang",
+        "Arsipkan Barang",  # SOFT DELETE: retain the item and all its transaction history.
         "Barang",
         f"{barang.kode_barang} / {barang.nama_barang}",
         f"Stok terakhir: {barang.stok}; kondisi: {barang.kondisi}.",
         request.client.host if request.client else None,
     )
-    db.delete(barang)
+    barang.is_active = False  # SOFT DELETE: mark inactive instead of deleting the row.
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return {"message": "Barang berhasil diarsipkan"}  # SOFT DELETE: report archive success.

@@ -75,9 +75,15 @@ def laporan_statistik(
     )
     return {
         "total_transaksi": db.query(func.count(Peminjaman.id)).scalar() or 0,
-        "total_barang": db.query(func.count(Barang.id)).scalar() or 0,
+        "total_barang": db.query(func.count(Barang.id))
+        .filter(Barang.is_active.is_(True))
+        .scalar()
+        or 0,  # SOFT DELETE: inventory totals exclude archived items.
         "total_pengguna": db.query(func.count(User.id)).scalar() or 0,
-        "stok_barang": db.query(func.coalesce(func.sum(Barang.stok), 0)).scalar() or 0,
+        "stok_barang": db.query(func.coalesce(func.sum(Barang.stok), 0))
+        .filter(Barang.is_active.is_(True))
+        .scalar()
+        or 0,  # SOFT DELETE: stock totals exclude archived items.
         "transaksi_per_status": per_status,
     }
 

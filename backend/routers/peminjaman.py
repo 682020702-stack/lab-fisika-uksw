@@ -165,7 +165,10 @@ def create_peminjaman(
             # RACE CONDITION FIX: Lock requested rows in stable order before reading stock.
             barangs = (
                 db.query(Barang)
-                .filter(Barang.id.in_(requested))
+                .filter(
+                    Barang.id.in_(requested),
+                    Barang.is_active.is_(True),  # SOFT DELETE: archived items cannot be newly borrowed.
+                )
                 .order_by(Barang.id)
                 .with_for_update()
                 .all()
