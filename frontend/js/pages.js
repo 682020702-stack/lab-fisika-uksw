@@ -728,16 +728,7 @@
       const form = document.getElementById("item-form");
       const excelFileInput = document.getElementById("items-excel-file");
       const uploadExcelButton = document.getElementById("upload-excel-button");
-      const archivedItemsModal = document.getElementById("archived-items-modal"); // RECYCLE BIN: modal for Admin-only archived inventory.
-      const archivedItemsBody = document.getElementById("archived-items-body"); // RECYCLE BIN: archive table body.
       itemLoanRequestForm = setupLoanRequestForm(() => loadItemsSafely());
-      const loadArchivedItems = async () => { // RECYCLE BIN: load archive rows only when the Admin opens the bin.
-        const items = await apiFetch("/barang/arsip");
-        archivedItemsBody.innerHTML = items.length ? items.map((item) => `
-          <tr><td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold">${escapeHTML(item.nama_barang)}</td><td>Kategori #${escapeHTML(item.kategori_id)}</td><td>${escapeHTML(item.laboratorium)}</td><td>${item.stok}</td><td>${escapeHTML(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td><div class="flex flex-wrap gap-1.5"><button class="btn btn-quiet" type="button" data-restore-item="${item.id}">Pulihkan</button><button class="btn btn-danger" type="button" data-permanent-delete-item="${item.id}">Hapus Permanen</button></div></td></tr>
-        `).join("") : emptyRow(8, "Tempat sampah kosong.");
-        addMobileCardLabels(archivedItemsBody);
-      };
       const resetItemForm = () => {
         editingItemId = null;
         form.reset();
@@ -745,35 +736,6 @@
         document.getElementById("item-submit").textContent = "Simpan Barang";
       };
       const categoryModal = document.getElementById("category-modal");
-      document.getElementById("show-archived-items").addEventListener("click", async () => { // RECYCLE BIN: enforce Admin access before opening the bin.
-        if (api.getUser()?.role?.toLowerCase() !== "admin") return;
-        try {
-          await loadArchivedItems();
-          archivedItemsModal.showModal();
-        } catch (error) { showFailure(error); }
-      });
-      document.getElementById("close-archived-items").addEventListener("click", () => archivedItemsModal.close()); // RECYCLE BIN: close the archive modal.
-      archivedItemsBody.addEventListener("click", async (event) => { // RECYCLE BIN: delegate restore and permanent-delete actions.
-        if (api.getUser()?.role?.toLowerCase() !== "admin") return;
-        const restoreButton = event.target.closest("[data-restore-item]");
-        if (restoreButton) {
-          try {
-            await apiFetch(`/barang/${restoreButton.dataset.restoreItem}/restore`, { method: "PUT" });
-            await Promise.all([loadArchivedItems(), loadItemsSafely()]);
-            window.showToast("Barang berhasil dipulihkan.");
-          } catch (error) { showFailure(error); }
-          return;
-        }
-        const permanentDeleteButton = event.target.closest("[data-permanent-delete-item]");
-        if (!permanentDeleteButton) return;
-        const confirmation = "Hapus barang ini secara permanen? Tindakan ini tidak dapat dibatalkan.";
-        if (!window.confirm(confirmation) || !window.confirm("Konfirmasi terakhir: barang dan seluruh akses ke datanya akan dihapus permanen.")) return; // RECYCLE BIN: require two separate confirmations.
-        try {
-          const result = await apiFetch(`/barang/${permanentDeleteButton.dataset.permanentDeleteItem}/permanent`, { method: "DELETE" });
-          await loadArchivedItems();
-          window.showToast(result.message || "Barang berhasil dihapus permanen.");
-        } catch (error) { showFailure(error); }
-      });
       document.querySelectorAll("[data-toggle-item-form]").forEach((button) => button.addEventListener("click", () => {
         if (api.getUser()?.role?.toLowerCase() !== "admin") return;
         if (!panel.classList.contains("hidden")) {
@@ -999,6 +961,51 @@
         } catch (error) { showFailure(error); }
       });
       loadItemsSafely().catch(showFailure);
+    },
+    "archived-items": async () => { // TUGAS UI: Halaman arsip mandiri untuk menampilkan dan mengelola barang yang diarsipkan.
+      let currentUser = api.getUser();
+      if (!currentUser) {
+        try {
+          currentUser = await apiFetch("/users/me");
+          api.saveUser(currentUser);
+        } catch (error) {
+          showFailure(error);
+          return;
+        }
+      }
+      if (currentUser?.role?.toLowerCase() !== "admin") {
+        location.replace("dashboard.html");
+        return;
+      }
+      const archivedItemsBody = document.getElementById("archived-items-body");
+      const loadArchivedItems = async () => {
+        const items = await apiFetch("/barang/arsip"); // TUGAS UI: Muat daftar arsip dari endpoint yang sudah tersedia.
+        archivedItemsBody.innerHTML = items.length ? items.map((item) => `
+          <tr><td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold">${escapeHTML(item.nama_barang)}</td><td>Kategori #${escapeHTML(item.kategori_id)}</td><td>${escapeHTML(item.laboratorium)}</td><td>${item.stok}</td><td>${escapeHTML(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td><div class="flex flex-wrap gap-1.5"><button class="btn btn-quiet" type="button" data-restore-item="${item.id}">Pulihkan</button><button class="btn btn-danger" type="button" data-permanent-delete-item="${item.id}">Hapus Permanen</button></div></td></tr>
+        `).join("") : emptyRow(8, "Tidak ada barang yang diarsipkan.");
+        addMobileCardLabels(archivedItemsBody);
+      };
+      archivedItemsBody.addEventListener("click", async (event) => {
+        const restoreButton = event.target.closest("[data-restore-item]");
+        if (restoreButton) {
+          try {
+            await apiFetch(`/barang/${restoreButton.dataset.restoreItem}/restore`, { method: "PUT" }); // TUGAS UI: Pulihkan barang melalui endpoint restore.
+            await loadArchivedItems();
+            window.showToast("Barang berhasil dipulihkan.");
+          } catch (error) { showFailure(error); }
+          return;
+        }
+        const permanentDeleteButton = event.target.closest("[data-permanent-delete-item]");
+        if (!permanentDeleteButton) return;
+        const confirmation = "Hapus barang ini secara permanen? Tindakan ini tidak dapat dibatalkan.";
+        if (!window.confirm(confirmation) || !window.confirm("Konfirmasi terakhir: barang dan seluruh akses ke datanya akan dihapus permanen.")) return; // TUGAS UI: Minta konfirmasi sebelum penghapusan permanen.
+        try {
+          const result = await apiFetch(`/barang/${permanentDeleteButton.dataset.permanentDeleteItem}/permanent`, { method: "DELETE" }); // TUGAS UI: Hapus arsip permanen melalui endpoint yang sesuai.
+          await loadArchivedItems();
+          window.showToast(result.message || "Barang berhasil dihapus permanen.");
+        } catch (error) { showFailure(error); }
+      });
+      loadArchivedItems().catch(showFailure);
     },
     loans: () => {
       const detailModal = document.getElementById("loan-detail-modal");

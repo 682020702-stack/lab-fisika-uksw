@@ -8,6 +8,7 @@
     dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>',
     users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1.5a6 6 0 0 1 12 0V20M16 5.2a3.2 3.2 0 0 1 0 6.2m2 3.1a5.1 5.1 0 0 1 3 4.7V20"/></svg>',
     items: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="m4 12 8 4 8-4M4 17l8 4 8-4"/></svg>',
+    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>', // TUGAS UI: Ikon tempat sampah untuk menu arsip.
     loans: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v15H4zM8 3v4m8-4v4M4 10h16"/><path d="m8 15 2 2 5-5"/></svg>',
     reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h4"/><path d="M8 3v2m8-2v2"/></svg>',
     activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/><path d="M4 4h2m12 16h2"/></svg>',
@@ -20,6 +21,7 @@
     ["dashboard", "Dashboard", "dashboard.html", "dashboard"],
     ["users", "Pengguna", "users.html", "users"],
     ["items", "Data Barang", "items.html", "items"],
+    ["archived-items", "Arsip Barang", "archived-items.html", "archive"], // TUGAS UI: Menu arsip berada tepat setelah Data Barang.
     ["loans", "Peminjaman", "loans.html", "loans"],
     ["activity", "Log Aktivitas", "activity.html", "activity"],
     ["reports", "Laporan", "reports.html", "reports"],
@@ -77,7 +79,7 @@
     const isAdmin = user?.role?.toLowerCase() === "admin";
     const visiblePages = isAdmin
       ? pages.filter(([key]) => key !== "notifications") // BADGE NOTIF: menu Notifikasi tidak ditampilkan ke Admin.
-      : pages.filter(([key]) => !["users", "reports", "activity"].includes(key));
+      : pages.filter(([key]) => !["users", "reports", "activity", "archived-items"].includes(key)); // TUGAS UI: Arsip Barang hanya ditampilkan untuk Admin.
     const currentTitle = active === "profile" ? "Profil" : current[1];
     sidebar.innerHTML = `
       <!-- Logo lokal: simpan gambar di frontend/assets/FSM_UKSW.png. -->
@@ -176,7 +178,7 @@
             throw new Error("Jumlah pengajuan menunggu tidak valid.");
           }
           badge.textContent = String(count);
-          badge.hidden = false; // BADGE NOTIF: tampilkan juga angka 0 agar badge selalu menunjukkan jumlah.
+          badge.hidden = count === 0; // TUGAS UI: Sembunyikan badge antrean ketika jumlahnya nol.
           badge.setAttribute("aria-label", `${count} pengajuan menunggu`);
           pendingCountErrorShown = false;
         } catch (error) {
@@ -191,7 +193,7 @@
       pendingCountTimer = window.setInterval(refreshPendingLoanCount, 30_000);
     }
 
-    if (user?.role && !isAdmin && ["users", "reports", "activity"].includes(active)) {
+    if (user?.role && !isAdmin && ["users", "reports", "activity", "archived-items"].includes(active)) { // TUGAS UI: Cegah akses langsung non-Admin ke halaman arsip.
       location.replace("dashboard.html");
     }
   }

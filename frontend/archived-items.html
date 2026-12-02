@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#005024"><title>Arsip Barang | Laboratorium Fisika</title><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="css/app.css"></head>
+<body data-page="archived-items">
+  <div class="app-shell"><aside class="sidebar" id="sidebar"></aside><div class="app-main"><header class="topbar" id="topbar"></header>
+    <main class="page-content">
+      <!-- // TUGAS UI: Halaman terpisah untuk daftar dan pengelolaan barang arsip khusus Admin. -->
+      <section class="page-heading"><div><h1>Arsip Barang</h1><p>Barang yang diarsipkan dapat dipulihkan atau dihapus permanen.</p></div></section>
+      <section class="panel">
+        <div class="table-wrap"><table><thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th>Lokasi</th><th>Stok</th><th>Kondisi</th><th>Tahun</th><th>Aksi</th></tr></thead><tbody id="archived-items-body"><tr><td colspan="8"><div class="empty-state">Memuat arsip barang…</div></td></tr></tbody></table></div>
+      </section>
+    </main>
+  </div></div>
+  <script src="js/api.js"></script><script src="js/auth.js"></script><script src="js/layout.js?v=ui-archive-1"></script><script src="js/pages.js?v=ui-archive-1"></script>
+</body></html>
