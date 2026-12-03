@@ -24,6 +24,7 @@ from backend.auth import get_admin_user, get_current_user
 from backend.database import get_db
 from backend.models import Barang, DetailPeminjaman, KategoriBarang, User
 from backend.schemas import (
+    BarangArsipResponse,
     BarangBulkDeleteRequest,
     BarangCreate,
     BarangResponse,
@@ -206,7 +207,10 @@ def export_barang_excel(
     )
 
 
-@router.get("/arsip", response_model=list[BarangResponse])
+@router.get(
+    "/arsip",
+    response_model=list[BarangArsipResponse],  # FIX KATEGORI ARSIP: respons arsip memuat objek kategori.
+)
 def list_barang_arsip(
     db: Session = Depends(get_db),
     _admin: User = Depends(get_admin_user),
@@ -214,6 +218,9 @@ def list_barang_arsip(
     # RECYCLE BIN: only Admin can list archived inventory.
     return (
         db.query(Barang)
+        .options(
+            joinedload(Barang.kategori)  # FIX KATEGORI ARSIP: eager-load kategori seperti daftar barang biasa.
+        )
         .filter(Barang.is_active.is_(False))
         .order_by(Barang.id)
         .all()

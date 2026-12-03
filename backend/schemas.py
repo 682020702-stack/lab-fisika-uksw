@@ -177,6 +177,10 @@ class BarangResponse(ORMModel):
     tahun_pengadaan: int | None
 
 
+class BarangArsipResponse(BarangResponse):
+    kategori: KategoriBarangResponse  # FIX KATEGORI ARSIP: sertakan nama kategori dalam respons arsip.
+
+
 class PeminjamanItemCreate(BaseModel):
     barang_id: int = Field(gt=0)
     jumlah: int = Field(gt=0)

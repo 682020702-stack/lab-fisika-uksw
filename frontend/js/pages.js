@@ -980,9 +980,12 @@
       const archivedItemsBody = document.getElementById("archived-items-body");
       const loadArchivedItems = async () => {
         const items = await apiFetch("/barang/arsip"); // TUGAS UI: Muat daftar arsip dari endpoint yang sudah tersedia.
-        archivedItemsBody.innerHTML = items.length ? items.map((item) => `
-          <tr><td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold">${escapeHTML(item.nama_barang)}</td><td>Kategori #${escapeHTML(item.kategori_id)}</td><td>${escapeHTML(item.laboratorium)}</td><td>${item.stok}</td><td>${escapeHTML(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td><div class="flex flex-wrap gap-1.5"><button class="btn btn-quiet" type="button" data-restore-item="${item.id}">Pulihkan</button><button class="btn btn-danger" type="button" data-permanent-delete-item="${item.id}">Hapus Permanen</button></div></td></tr>
-        `).join("") : emptyRow(8, "Tidak ada barang yang diarsipkan.");
+        archivedItemsBody.innerHTML = items.length ? items.map((item) => {
+          const categoryName = item.kategori.nama_kategori; // FIX KATEGORI ARSIP: gunakan nama kategori dari JSON.
+          return `
+            <tr><td class="font-semibold">${escapeHTML(item.kode_barang)}</td><td class="font-semibold">${escapeHTML(item.nama_barang)}</td><td>${escapeHTML(categoryName)}</td><td>${escapeHTML(item.laboratorium)}</td><td>${item.stok}</td><td>${escapeHTML(item.kondisi)}</td><td>${item.tahun_pengadaan ?? "—"}</td><td><div class="flex flex-wrap gap-1.5"><button class="btn btn-quiet" type="button" data-restore-item="${item.id}">Pulihkan</button><button class="btn btn-danger" type="button" data-permanent-delete-item="${item.id}">Hapus Permanen</button></div></td></tr>
+          `;
+        }).join("") : emptyRow(8, "Tidak ada barang yang diarsipkan.");
         addMobileCardLabels(archivedItemsBody);
       };
       archivedItemsBody.addEventListener("click", async (event) => {
